@@ -1,0 +1,269 @@
+/* ════════════════════════════════════════════════════════════
+   車体溶接工程モニタリングダッシュボード — ダークテーマ
+   配色は dataviz 検証済みパレット (dark surface #14181d) に準拠
+   ════════════════════════════════════════════════════════════ */
+
+:root {
+  /* 表面・インク */
+  --page:       #0d1117;
+  --surface-1:  #14181d;   /* カード表面 = パレット検証時の surface */
+  --surface-2:  #1b2129;   /* 入力・ヘッダー等、一段浮いた面 */
+  --grid:       #2c2c2a;
+  --border:     rgba(255,255,255,0.10);
+  --ink-1:      #ffffff;
+  --ink-2:      #c3c2b7;
+  --ink-3:      #898781;   /* 軸・ラベル (muted) */
+
+  /* カテゴリカル (検証済み順序: 隣接CVD ΔE≥8・通常視覚ΔE≥15) */
+  --series-1:   #3987e5;   /* blue    — 総電力 */
+  --series-2:   #d95926;   /* orange  — 溶接R1 */
+  --series-3:   #199e70;   /* aqua    — 溶接R2 / 累積CO2 */
+  --series-4:   #c98500;   /* yellow  — 溶接R3 / CO2レート */
+  --series-5:   #d55181;   /* magenta — 溶接R4 */
+  --series-neutral: #898781; /* 強調以外のグレー (de-emphasis) */
+
+  /* 設備状態 (status — カテゴリカルと区別される固定ステップ) */
+  --st-running: #0ca30c;   /* 稼働=緑 */
+  --st-idle:    #3987e5;   /* 待機=青 */
+  --st-down:    #d03b3b;   /* 停止=赤 */
+  --st-error:   #ec835a;   /* エラー=橙 */
+  --st-good-text: #0ca30c;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+html, body { height:100%; }
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(57,135,229,0.07), transparent 60%),
+    var(--page);
+  color: var(--ink-1);
+  font-size: 14px;
+  line-height: 1.55;
+  min-width: 1024px;
+}
+
+.app { display:flex; flex-direction:column; min-height:100vh; }
+
+/* ─────────── ヘッダー ─────────── */
+.header {
+  display:flex; align-items:center; justify-content:space-between; gap:24px;
+  padding: 14px 24px;
+  background: linear-gradient(180deg, #161b22 0%, #12161c 100%);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.header-title h1 { font-size: 19px; font-weight: 700; letter-spacing: 0.02em; }
+.subtitle { color: var(--ink-3); font-size: 11px; letter-spacing: 0.14em; margin-top: 2px; }
+
+.header-controls { display:flex; align-items:center; gap:20px; flex-wrap:wrap; }
+
+.header-status .status-badge {
+  display:inline-flex; align-items:center; gap:8px;
+  padding: 6px 14px; border-radius: 999px;
+  background: rgba(12,163,12,0.12); border: 1px solid rgba(12,163,12,0.45);
+  color: var(--st-running); font-weight: 600; font-size: 13px;
+}
+.header-status .status-badge[data-state="down"] {
+  background: rgba(208,59,59,0.14); border-color: rgba(208,59,59,0.5); color: #e66767;
+}
+.header-status .status-badge[data-state="paused"] {
+  background: rgba(201,133,0,0.14); border-color: rgba(201,133,0,0.5); color: var(--series-4);
+}
+.header-status .status-badge .ico { font-size: 11px; }
+
+.clock { text-align:right; }
+.clock-label { display:block; color: var(--ink-3); font-size: 10px; letter-spacing:0.1em; }
+.clock-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.speed-control { display:flex; align-items:center; gap:6px; }
+.speed-label { color: var(--ink-3); font-size: 12px; margin-right: 2px; }
+.speed-btn {
+  min-width: 42px; padding: 6px 10px;
+  background: var(--surface-2); color: var(--ink-2);
+  border: 1px solid var(--border); border-radius: 6px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background .15s, color .15s;
+  font-family: inherit;
+}
+.speed-btn:hover { background: #232b35; color: var(--ink-1); }
+.speed-btn.active { background: var(--series-1); border-color: var(--series-1); color:#fff; }
+.speed-btn[aria-pressed="true"] { background: var(--series-4); border-color: var(--series-4); color:#14181d; }
+
+/* ─────────── タブ ─────────── */
+.tabs {
+  display:flex; gap:4px; padding: 8px 24px 0;
+  background: #12161c; border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tab-btn {
+  padding: 10px 18px 9px;
+  background: transparent; color: var(--ink-3);
+  border: none; border-bottom: 2px solid transparent;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+  white-space: nowrap; font-family: inherit;
+  transition: color .15s;
+}
+.tab-btn:hover { color: var(--ink-1); }
+.tab-btn.active { color: var(--ink-1); border-bottom-color: var(--series-1); }
+
+/* ─────────── レイアウト共通 ─────────── */
+.content { flex:1; padding: 20px 24px 28px; }
+.panel { display:none; }
+.panel.active { display:block; animation: fadeIn .18s ease-out; }
+@keyframes fadeIn { from { opacity:0; transform: translateY(4px);} to { opacity:1; transform:none;} }
+
+.kpi-row {
+  display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px; margin-bottom: 16px;
+}
+.grid-2col { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 16px 18px 18px; margin-bottom: 16px;
+}
+.card-head {
+  display:flex; align-items:center; justify-content:space-between; gap: 16px;
+  margin-bottom: 14px; flex-wrap: wrap;
+}
+.card-head h2 { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
+.card-note { color: var(--ink-3); font-size: 12px; }
+
+/* ─────────── ステータスタイル (stat tile) ─────────── */
+.stat-tile {
+  background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 14px 16px;
+}
+.stat-label { color: var(--ink-2); font-size: 12px; margin-bottom: 6px; }
+.stat-value { font-size: 26px; font-weight: 650; line-height: 1.15; }
+.stat-value .unit { font-size: 13px; font-weight: 500; color: var(--ink-3); margin-left: 5px; }
+.stat-value.vi { font-size: 20px; letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+.stat-sub { color: var(--ink-3); font-size: 11.5px; margin-top: 5px; }
+.hero-co2 { border-left: 3px solid var(--series-3); }
+
+/* メーター: 未充填トラックは同系統の淡色 (青on淡青) */
+.meter { height: 8px; border-radius: 4px; background: rgba(57,135,229,0.18); margin-top: 10px; overflow: hidden; }
+.meter-fill { height:100%; width:0%; background: var(--series-1); border-radius: 4px; transition: width .3s linear; }
+.meter-fill.done { background: var(--st-running); }
+
+/* ─────────── 凡例 ─────────── */
+.legend { display:flex; gap: 14px; flex-wrap: wrap; }
+.legend-item { display:inline-flex; align-items:center; gap:6px; color: var(--ink-2); font-size: 12px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display:inline-block; }
+.swatch.st-running { background: var(--st-running); }
+.swatch.st-idle    { background: var(--st-idle); }
+.swatch.st-down    { background: var(--st-down); }
+.swatch.st-error   { background: var(--st-error); }
+
+/* ─────────── SVG レイアウト図 ─────────── */
+.layout-wrap { overflow-x: auto; }
+#layout-svg { width: 100%; height: auto; display:block; min-width: 980px; }
+.ly-label { font-size: 11px; fill: var(--ink-2); }
+.ly-sublabel { font-size: 9.5px; fill: var(--ink-3); }
+.ly-zone { fill: rgba(57,135,229,0.05); stroke: rgba(57,135,229,0.25); stroke-width: 1; rx: 8; }
+.ly-conveyor { stroke: #3d4650; stroke-width: 10; stroke-linecap: round; }
+.ly-conveyor-dash { stroke: #1b2129; stroke-width: 2; stroke-dasharray: 2 10; animation: belt 1.2s linear infinite; }
+@keyframes belt { to { stroke-dashoffset: -12; } }
+
+.equip-node { cursor: default; }
+.equip-node .node-box {
+  fill: var(--surface-2); stroke-width: 2; rx: 8;
+  transition: stroke .2s, fill .2s;
+}
+/* 状態色は枠線+バッジで表現 (テキストはinkトークンのまま) */
+.equip-node[data-state="running"] .node-box { stroke: var(--st-running); }
+.equip-node[data-state="idle"]    .node-box { stroke: var(--st-idle); }
+.equip-node[data-state="down"]    .node-box { stroke: var(--st-down); }
+.equip-node[data-state="down"]    .node-status-txt { fill: #e66767; }
+.equip-node[data-state="error"]   .node-box { stroke: var(--st-error); }
+.equip-node .node-status-txt { font-size: 10px; font-weight: 700; fill: var(--ink-2); letter-spacing: 0.08em; }
+.equip-node .node-name { font-size: 12.5px; font-weight: 700; fill: var(--ink-1); }
+.equip-node .node-detail { font-size: 10px; fill: var(--ink-3); }
+.equip-node .node-bar-bg { fill: rgba(255,255,255,0.08); }
+.equip-node .node-bar { fill: var(--series-1); }
+.equip-node.down-pulse .node-box { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.35; } }
+
+.ly-part { fill: var(--surface-2); stroke: var(--ink-3); stroke-width: 1.2; }
+.ly-part-flow { animation: partMove 3s linear infinite; }
+@keyframes partMove { 0% { opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ─────────── 打点進捗バー ─────────── */
+.weld-prog-row { margin-bottom: 14px; }
+.weld-prog-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom: 5px; }
+.weld-prog-name { font-size: 13px; font-weight: 600; }
+.weld-prog-name .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; vertical-align: 1px; }
+.weld-prog-val { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.weld-prog-track { height: 10px; border-radius: 5px; background: rgba(255,255,255,0.07); overflow: hidden; }
+.weld-prog-fill { height:100%; width:0%; border-radius:5px; transition: width .25s linear; }
+.weld-prog-sub { font-size: 10.5px; color: var(--ink-3); margin-top: 3px; }
+
+/* ─────────── テーブル ─────────── */
+.table-scroll { overflow-x:auto; max-height: 480px; overflow-y:auto; }
+.table-scroll.tall { max-height: 560px; }
+.data-table { width:100%; border-collapse: collapse; font-size: 12.5px; }
+.data-table th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--surface-2); color: var(--ink-2);
+  text-align:left; font-weight: 600; font-size: 11.5px; letter-spacing: 0.04em;
+  padding: 9px 12px; border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.data-table td {
+  padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,0.05);
+  color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.data-table td.vi { color: var(--ink-1); font-weight: 600; letter-spacing: 0.02em; }
+.data-table tbody tr:hover td { background: rgba(57,135,229,0.06); color: var(--ink-1); }
+
+.chip {
+  display:inline-flex; align-items:center; gap:5px;
+  padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  border: 1px solid;
+}
+.chip::before { content:""; width:7px; height:7px; border-radius:50%; background: currentColor; }
+.chip.c-running { color: var(--st-running); border-color: rgba(12,163,12,0.45); background: rgba(12,163,12,0.10); }
+.chip.c-idle    { color: var(--series-1);  border-color: rgba(57,135,229,0.45); background: rgba(57,135,229,0.10); }
+.chip.c-down    { color: #e66767;          border-color: rgba(208,59,59,0.5);   background: rgba(208,59,59,0.10); }
+.chip.c-error   { color: var(--st-error);  border-color: rgba(236,131,90,0.5);  background: rgba(236,131,90,0.10); }
+.chip.c-done    { color: var(--st-running); border-color: rgba(12,163,12,0.45); background: rgba(12,163,12,0.10); }
+.chip.c-wip     { color: var(--series-4);  border-color: rgba(201,133,0,0.45);  background: rgba(201,133,0,0.10); }
+
+.chip.log-cycle { color: var(--series-1);  border-color: rgba(57,135,229,0.45); background: rgba(57,135,229,0.10); }
+.chip.log-stop  { color: #e66767;          border-color: rgba(208,59,59,0.5);   background: rgba(208,59,59,0.10); }
+.chip.log-info  { color: var(--ink-2);     border-color: var(--border);         background: rgba(255,255,255,0.04); }
+
+/* ─────────── 検索・フィルタ ─────────── */
+.trace-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.trace-tools input[type="search"], .trace-tools select {
+  background: var(--surface-2); color: var(--ink-1);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 7px 12px; font-size: 13px; font-family: inherit;
+  min-width: 240px;
+}
+.trace-tools input[type="search"]:focus, .trace-tools select:focus {
+  outline: 2px solid rgba(57,135,229,0.5); outline-offset: 1px;
+}
+.table-count { color: var(--ink-3); font-size: 12px; }
+
+/* ─────────── チャート ─────────── */
+.chart-wrap { position: relative; width:100%; }
+.chart-wrap canvas { width:100% !important; }
+.chart-fallback-note { color: var(--ink-3); font-size: 11px; margin-top: 8px; }
+
+/* ─────────── フッター ─────────── */
+.footer {
+  display:flex; justify-content:space-between; gap: 16px;
+  padding: 10px 24px; border-top: 1px solid var(--border);
+  color: var(--ink-3); font-size: 11.5px; background: #12161c;
+}
+
+/* 強調ハイライト (テーブル検索ヒット) */
+mark { background: rgba(201,133,0,0.35); color: var(--ink-1); border-radius: 2px; padding: 0 1px; }
+
+.empty-note { color: var(--ink-3); font-size: 12.5px; padding: 18px 4px; text-align:center; }

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>車体溶接工程モニタリング | Welding Line Dashboard</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- ══════════════ ヘッダー ══════════════ -->
+  <header class="header">
+    <div class="header-title">
+      <h1>車体溶接工程 リアルタイムモニタリング</h1>
+      <p class="subtitle">BODY WELDING LINE — WELD SHOP MONITORING</p>
+    </div>
+    <div class="header-controls">
+      <div class="header-status" id="line-status">
+        <span class="status-badge" data-state="running"><span class="ico">▶</span><span class="txt">稼働中</span></span>
+      </div>
+      <div class="clock">
+        <span class="clock-label">経過時間</span>
+        <span class="clock-value" id="elapsed-time">00:00:00</span>
+      </div>
+      <div class="speed-control" role="group" aria-label="シミュレーション速度">
+        <span class="speed-label">速度</span>
+        <button class="speed-btn" data-speed="1">1×</button>
+        <button class="speed-btn" data-speed="2">2×</button>
+        <button class="speed-btn" data-speed="5">5×</button>
+        <button class="speed-btn" data-speed="10">10×</button>
+        <button class="speed-btn" id="pause-btn" aria-pressed="false">⏸ 一時停止</button>
+        <button class="speed-btn" id="reset-btn">↺ リセット</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ══════════════ タブナビ ══════════════ -->
+  <nav class="tabs" role="tablist" aria-label="ダッシュボードタブ">
+    <button class="tab-btn active" role="tab" aria-selected="true"  aria-controls="panel-status"  id="tab-status">① 稼働状況</button>
+    <button class="tab-btn"        role="tab" aria-selected="false" aria-controls="panel-power"   id="tab-power">② 消費電力</button>
+    <button class="tab-btn"        role="tab" aria-selected="false" aria-controls="panel-co2"     id="tab-co2">③ CO₂排出量</button>
+    <button class="tab-btn"        role="tab" aria-selected="false" aria-controls="panel-trace"   id="tab-trace">④ トレーサビリティ</button>
+    <button class="tab-btn"        role="tab" aria-selected="false" aria-controls="panel-log"     id="tab-log">⑤ イベントログ</button>
+  </nav>
+
+  <main class="content">
+
+    <!-- ══════════════ ① 稼働状況 ══════════════ -->
+    <section class="panel active" id="panel-status" role="tabpanel" aria-labelledby="tab-status">
+
+      <!-- ステータスサマリカード -->
+      <div class="kpi-row" id="status-cards">
+        <div class="stat-tile">
+          <div class="stat-label">サイクル進捗</div>
+          <div class="stat-value" id="kpi-cycle-phase">待機</div>
+          <div class="stat-sub" id="kpi-cycle-elapsed">経過 0 秒 / 公称 120 秒</div>
+          <div class="meter"><div class="meter-fill" id="kpi-cycle-bar" style="width:0%"></div></div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-label">現在サイクル VI No.</div>
+          <div class="stat-value vi" id="kpi-current-vi">―</div>
+          <div class="stat-sub" id="kpi-cycle-count">累計完成 0 台</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-label">実績サイクルタイム（直近5サイクル平均）</div>
+          <div class="stat-value"><span id="kpi-ct-avg">―</span><span class="unit">秒</span></div>
+          <div class="stat-sub" id="kpi-ct-last">直近 ― 秒 / 公称 120 秒</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-label">設備稼働率</div>
+          <div class="stat-value"><span id="kpi-availability">100.0</span><span class="unit">%</span></div>
+          <div class="stat-sub" id="kpi-stops">停止 0 回 / 累計停止 0 秒</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-label">完成台数（累計）</div>
+          <div class="stat-value" id="kpi-built">0</div>
+          <div class="stat-sub" id="kpi-weld-points">総打点数 0 点</div>
+        </div>
+      </div>
+
+      <!-- 設備レイアウト図 -->
+      <div class="card">
+        <div class="card-head">
+          <h2>設備レイアウト — 溶接ステーション</h2>
+          <div class="legend">
+            <span class="legend-item"><span class="swatch st-running"></span>稼働</span>
+            <span class="legend-item"><span class="swatch st-idle"></span>待機</span>
+            <span class="legend-item"><span class="swatch st-down"></span>停止</span>
+            <span class="legend-item"><span class="swatch st-error"></span>エラー</span>
+          </div>
+        </div>
+        <div class="layout-wrap">
+          <svg id="layout-svg" viewBox="0 0 1120 560" role="img" aria-label="溶接ライン設備レイアウト図"></svg>
+        </div>
+      </div>
+
+      <!-- 打点進捗 + 状態一覧 -->
+      <div class="grid-2col">
+        <div class="card">
+          <div class="card-head"><h2>溶接ロボット 打点進捗</h2><span class="card-note">現在サイクル</span></div>
+          <div id="weld-progress"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>設備状態一覧</h2></div>
+          <table class="data-table" id="equipment-table">
+            <thead>
+              <tr><th>設備</th><th>状態</th><th>詳細</th><th>累計稼働</th><th>累計停止</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════ ② 消費電力 ══════════════ -->
+    <section class="panel" id="panel-power" role="tabpanel" aria-labelledby="tab-power" hidden>
+      <div class="kpi-row">
+        <div class="stat-tile">
+          <div class="stat-label">現在の総消費電力</div>
+          <div class="stat-value"><span id="kpi-power-now">0.00</span><span class="unit">kW</span></div>
+          <div class="stat-sub">瞬時値（1秒サンプリング）</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-label">平均消費電力</div>
+          <div class="stat-value"><span id="kpi-power-avg">0.00</span><span class="unit">kW</span></div>
+          <div class="stat-sub" id="kpi-power-samples">サンプル数 0</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-label">ピーク電力</div>
+          <div class="stat-value"><span id="kpi-power-peak">0.00</span><span class="unit">kW</span></div>
+          <div class="stat-sub">稼働開始からの最大値</div>
+        </div>
+        <div class="stat-tile hero-co2">
+          <div class="stat-label">累積電力量</div>
+          <div class="stat-value"><span id="kpi-energy">0.000</span><span class="unit">kWh</span></div>
+          <div class="stat-sub" id="kpi-energy-rate">平均 0.00 kWh/時</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>総消費電力の推移</h2>
+          <div class="legend">
+            <span class="legend-item"><span class="swatch" style="background:#3987e5"></span>総消費電力 (kW)</span>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="power-chart" height="300"></canvas></div>
+      </div>
+
+      <div class="grid-2col">
+        <div class="card">
+          <div class="card-head"><h2>設備別 現在消費電力</h2><span class="card-note">kW</span></div>
+          <div class="chart-wrap"><canvas id="equip-power-chart" height="260"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>電力内訳</h2></div>
+          <table class="data-table" id="power-breakdown-table">
+            <thead><tr><th>設備</th><th>状態</th><th>電力</th><th>積算</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════ ③ CO2排出量 ══════════════ -->
+    <section class="panel" id="panel-co2" role="tabpanel" aria-labelledby="tab-co2" hidden>
+      <div class="kpi-row">
+        <div class="stat-tile hero-co2">
+          <div class="stat-label">累積CO₂排出量</div>
+          <div class="stat-value"><span id="kpi-co2-total">0.000</span><span class="unit">kg</span></div>
+          <div class="stat-sub">排出係数 0.00045 kgCO₂/Wh</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-label">時間あたり排出量</div>
+          <div class="stat-value"><span id="kpi-co2-rate">0.00</span><span class="unit">kg/h</span></div>
+          <div class="stat-sub">直近の平均レート</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-label">台あたり排出量</div>
+          <div class="stat-value"><span id="kpi-co2-per-unit">―</span><span class="unit">kg/台</span></div>
+          <div class="stat-sub">累積CO₂ ÷ 完成台数</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-label">相当木立数（目安）</div>
+          <div class="stat-value"><span id="kpi-co2-trees">0</span><span class="unit">本</span></div>
+          <div class="stat-sub">1本あたり年間吸収 8.6 kgで換算</div>
+        </div>
+      </div>
+
+      <div class="grid-2col">
+        <div class="card">
+          <div class="card-head">
+            <h2>累積CO₂排出量</h2>
+            <div class="legend">
+              <span class="legend-item"><span class="swatch" style="background:#199e70"></span>累積排出量 (kg)</span>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="co2-chart" height="300"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>時間あたりCO₂排出量</h2>
+            <div class="legend">
+              <span class="legend-item"><span class="swatch" style="background:#c98500"></span>排出レート (kg/h)</span>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="co2-rate-chart" height="300"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════ ④ トレーサビリティ ══════════════ -->
+    <section class="panel" id="panel-trace" role="tabpanel" aria-labelledby="tab-trace" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h2>生産トレーサビリティ — 完成車体履歴</h2>
+          <div class="trace-tools">
+            <input type="search" id="trace-search" placeholder="VI No.・車種・状態で検索…" aria-label="トレーサビリティ検索">
+            <select id="trace-filter" aria-label="状態フィルタ">
+              <option value="all">すべての状態</option>
+              <option value="in-progress">製作中</option>
+              <option value="completed">完成</option>
+            </select>
+            <span class="table-count" id="trace-count">0 件</span>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table" id="trace-table">
+            <thead>
+              <tr>
+                <th>VI No.</th><th>車種</th><th>ローディング開始</th><th>溶接開始</th><th>溶接完了</th><th>完成</th><th>サイクルタイム</th><th>状態</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════ ⑤ イベントログ ══════════════ -->
+    <section class="panel" id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+      <div class="kpi-row">
+        <div class="stat-tile"><div class="stat-label">総イベント数</div><div class="stat-value" id="kpi-log-total">0</div><div class="stat-sub">ログ開始から</div></div>
+        <div class="stat-tile"><div class="stat-label">停止イベント</div><div class="stat-value" id="kpi-log-down">0</div><div class="stat-sub">MTBF 300秒・稼働率95%モデル</div></div>
+        <div class="stat-tile"><div class="stat-label">サイクル完了</div><div class="stat-value" id="kpi-log-cycles">0</div><div class="stat-sub">完成車体数</div></div>
+        <div class="stat-tile"><div class="stat-label">平均修復時間 MTTR</div><div class="stat-value"><span id="kpi-log-mttr">―</span><span class="unit">秒</span></div><div class="stat-sub" id="kpi-log-mtbf">実績MTBF ― 秒</div></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>イベントログ</h2>
+          <div class="trace-tools">
+            <input type="search" id="log-search" placeholder="設備・種別で絞り込み…" aria-label="ログ検索">
+            <select id="log-filter" aria-label="種別フィルタ">
+              <option value="all">すべて</option>
+              <option value="cycle">サイクル</option>
+              <option value="stop">停止・復旧</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-scroll tall">
+          <table class="data-table" id="log-table">
+            <thead><tr><th>時刻</th><th>種別</th><th>設備</th><th>内容</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    <span>シミュレーションデータ — 設備6台・溶接ロボット4台並行稼働モデル</span>
+    <span id="footer-note">Chart.js 読み込み中…</span>
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+<script>
+  /* CDN不達環境でもダッシュボード本体が動くよう、Chart.jsが無ければ
+     内蔵の軽量フォールバックレンダラ (js/fallback-charts.js) に切替える。 */
+  window.__CHARTJS_OK__ = (typeof Chart !== 'undefined');
+</script>
+<script src="js/dummy-data.js"></script>
+<script src="js/simulator.js"></script>
+<script src="js/fallback-charts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
